@@ -61,7 +61,7 @@ The server starts on `http://localhost:8080` (configurable via `--server.port=<p
 
 | Method | Endpoint | Description | Status Codes |
 |---|---|---|---|
-| `POST` | `/api/v1/projects` | Create a new project (owner added as `ADMIN`) | `201 Created`, `404 Not Found`, `409 Conflict` |
+| `POST` | `/api/v1/projects` | Create a new project (owner added as `ADMIN`) | `201 Created`, `400 Bad Request`, `404 Not Found`, `409 Conflict` |
 | `GET` | `/api/v1/projects` | List all projects | `200 OK` |
 | `GET` | `/api/v1/projects/{projectId}` | Retrieve a project by ID | `200 OK`, `404 Not Found` |
 | `PUT` | `/api/v1/projects/{projectId}` | Full update of a project | `200 OK`, `404 Not Found`, `409 Conflict` |
@@ -83,12 +83,16 @@ The server starts on `http://localhost:8080` (configurable via `--server.port=<p
   - `id`, `name`, `phoneNumber`, `email`, `bio`, `city`, `githubUrl`, `linkedInUrl`, `yearsOfExperience`, `skills` (`List<String>`), `ownedProjectIds` (`List<Long>`), `joinedProjectIds` (`List<Long>`), `createdAt`, `updatedAt`.
 
 ### Project DTOs
+- **Entity Model Note (`Project.techStack`):** The legacy `@ElementCollection` `skills` and `memberIds` fields from Lecture 4 were removed from `Project` so `Project.techStack` (`@ManyToMany` with `Skill`) and `Project.members` (`@OneToMany` with `ProjectMember`) are the single source of truth without table-name collisions on `project_members`.
+- **Entity-to-DTO Mapping:** Handled by `DeveloperMapper` and `ProjectMapper` in `com.devconnect.DevConnect.mapper` (used by the service layer).
 - **`CreateProjectRequest`** (`POST`):
-  - `projectTitle` (`String`), `projectDescription` (`String`), `ownerDeveloperId` (`Long`), `gitHubUrl` (`String`), `techStack` (`List<String>`), `memberIds` (`List<Long>`, optional — added as `MEMBER`; owner is automatically added as `ADMIN`).
+  - `projectTitle` (`String`), `projectDescription` (`String`), `ownerDeveloperId` (`Long`, required — returns `400 Bad Request` if missing), `gitHubUrl` (`String`), `techStack` (`List<String>`), `memberIds` (`List<Long>`, optional — added as `MEMBER`; owner is automatically added as `ADMIN`).
 - **`ReplaceProjectRequest`** (`PUT`):
-  - `projectTitle`, `projectDescription`, `ownerDeveloperId`, `gitHubUrl`, `techStack` (`List<String>`). Replaces all mutable fields while preserving `projectId`, `projectCreatedAt`, and `members`.
+  - `projectTitle`, `projectDescription`, `ownerDeveloperId`, `gitHubUrl`, `techStack` (`List<String>`).
+  - **Null-title / null-owner behavior on `PUT`:** If `ownerDeveloperId` is `null`, the existing owner is retained. `projectTitle` and `projectDescription` are non-null database columns (`nullable = false`), so passing `null` for them on `PUT` fails at persistence.
+  - **Owner-change behavior (`PUT` / `PATCH`):** When `ownerDeveloperId` changes to a different developer, the old owner is demoted to `MEMBER` and the new owner is promoted to `ADMIN` (or added as `ADMIN` if not yet in `members`).
 - **`PatchProjectRequest`** (`PATCH`):
-  - Same fields as `ReplaceProjectRequest`. **Omitted or explicit `null` fields leave the existing database value unchanged.**
+  - Same fields as `ReplaceProjectRequest`. **Omitted or explicit `null` fields leave the existing database value unchanged.** Applies the same owner-change membership sync when `ownerDeveloperId` changes.
 - **`ProjectResponse`**:
   - `projectId`, `projectTitle`, `projectDescription`, `ownerDeveloperId`, `ownerName`, `gitHubUrl`, `techStack` (`List<String>`), `members` (`List<MemberSummary>` with `developerId`, `developerName`, `role`, `joinedAt`), `projectCreatedAt`.
 
