@@ -1,56 +1,199 @@
 package com.devconnect.DevConnect.service.impl;
 
+import com.devconnect.DevConnect.dto.project.CreateProjectRequest;
+import com.devconnect.DevConnect.dto.project.PatchProjectRequest;
+import com.devconnect.DevConnect.dto.project.ProjectResponse;
+import com.devconnect.DevConnect.dto.project.ReplaceProjectRequest;
 import com.devconnect.DevConnect.model.Developer;
 import com.devconnect.DevConnect.model.Project;
+import com.devconnect.DevConnect.model.ProjectMember;
+import com.devconnect.DevConnect.model.ProjectMemberRole;
+import com.devconnect.DevConnect.repository.DeveloperRepository;
+import com.devconnect.DevConnect.repository.ProjectRepository;
 import com.devconnect.DevConnect.service.ProjectService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class ProjectServiceImpl implements ProjectService {
 
-    // In Memory Storage
-    // ConcurrentHashMap - Thread safe hashmap - safe for concurrent requests.
-    private final Map<Long, Developer> projectStore = new ConcurrentHashMap<>();
-    private final AtomicLong idCounter = new AtomicLong(1);
+    private final ProjectRepository projectRepository;
+    private final DeveloperRepository developerRepository;
+    private final SkillResolver skillResolver;
 
-
-    @Override
-    public List<Project> getAllProjects() {
-        return List.of();
+    public ProjectServiceImpl(
+            ProjectRepository projectRepository,
+            DeveloperRepository developerRepository,
+            SkillResolver skillResolver) {
+        this.projectRepository = projectRepository;
+        this.developerRepository = developerRepository;
+        this.skillResolver = skillResolver;
     }
 
     @Override
-    public Project getProjectById(Long projectId) {
-        return null;
+    public List<ProjectResponse> getAllProjects() {
+        return projectRepository.findAll()
+                .stream()
+                .map(ProjectResponse::from)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public List<Project> getProjectBySkill(String skill) {
-        return List.of();
+    public Optional<ProjectResponse> getProjectById(Long projectId) {
+        return projectRepository.findById(projectId)
+                .map(ProjectResponse::from);
     }
 
     @Override
-    public List<Project> getProjectByDeveloperId(Long developerId) {
-        return List.of();
+    public List<ProjectResponse> getProjectBySkill(String skill) {
+        return projectRepository.findBySkill(skill)
+                .stream()
+                .map(ProjectResponse::from)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public Project createProject(Project project) {
-        return null;
+    public List<ProjectResponse> getProjectByDeveloperId(Long developerId) {
+        if (!developerRepository.existsById(developerId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Developer not found with id: " + developerId);
+        }
+        return projectRepository.findByDeveloperId(developerId)
+                .stream()
+                .map(ProjectResponse::from)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public Project replaceProject(Long projectId, Project project) {
-        return null;
+    @Transactional
+    public ProjectResponse createProject(CreateProjectRequest request) {
+        Developer owner = developerRepository.findById(request.getOwnerDeveloperId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Owner developer not found with id: " + request.getOwnerDeveloperId()));
+
+        if (request.getProjectTitle() != null
+                && projectRepository.existsByProjectTitleIgnoreCaseAndProjectOwnerId(
+                        request.getProjectTitle(), owner.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Project '" + request.getProjectTitle() + "' already exists for this owner");
+        }
+
+        Project project = new Project();
+        project.setProjectTitle(request.getProjectTitle());
+        project.setProjectDescription(request.getProjectDescription());
+        project.setProjectOwner(owner);
+        project.setGitHubUrl(request.getGitHubUrl());
+        project.setTechStack(skillResolver.resolveSkills(request.getTechStack()));
+
+        ProjectMember ownerMember = new ProjectMember();
+        ownerMember.setProject(project);
+        ownerMember.setDeveloper(owner);
+        ownerMember.setRole(ProjectMemberRole.ADMIN);
+        project.getMembers().add(ownerMember);
+
+        if (request.getMemberIds() != null) {
+            Set<Long> addedDeveloperIds = new HashSet<>();
+            addedDeveloperIds.add(owner.getId());
+            for (Long memberId : request.getMemberIds()) {
+                if (memberId == null || !addedDeveloperIds.add(memberId)) {
+                    continue;
+                }
+                Developer memberDev = developerRepository.findById(memberId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                                "Member developer not found with id: " + memberId));
+                ProjectMember member = new ProjectMember();
+                member.setProject(project);
+                member.setDeveloper(memberDev);
+                member.setRole(ProjectMemberRole.MEMBER);
+                project.getMembers().add(member);
+            }
+        }
+
+        Project saved = projectRepository.save(project);
+        return ProjectResponse.from(saved);
     }
 
     @Override
-    public Project updateProject(Long projectId, Map<String, Object> updatedValues) {
-        return null;
+    @Transactional
+    public ProjectResponse replaceProject(Long projectId, ReplaceProjectRequest request) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Project not found with id: " + projectId));
+
+        Developer owner = project.getProjectOwner();
+        if (request.getOwnerDeveloperId() != null
+                && !request.getOwnerDeveloperId().equals(owner.getId())) {
+            owner = developerRepository.findById(request.getOwnerDeveloperId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Owner developer not found with id: " + request.getOwnerDeveloperId()));
+        }
+
+        validateUniqueTitleForUpdate(project, request.getProjectTitle(), owner.getId());
+
+        project.setProjectTitle(request.getProjectTitle());
+        project.setProjectDescription(request.getProjectDescription());
+        project.setProjectOwner(owner);
+        project.setGitHubUrl(request.getGitHubUrl());
+        project.setTechStack(skillResolver.resolveSkills(request.getTechStack()));
+
+        Project saved = projectRepository.save(project);
+        return ProjectResponse.from(saved);
+    }
+
+    @Override
+    @Transactional
+    public ProjectResponse updateProject(Long projectId, PatchProjectRequest request) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Project not found with id: " + projectId));
+
+        Developer targetOwner = project.getProjectOwner();
+        if (request.getOwnerDeveloperId() != null
+                && !request.getOwnerDeveloperId().equals(targetOwner.getId())) {
+            targetOwner = developerRepository.findById(request.getOwnerDeveloperId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Owner developer not found with id: " + request.getOwnerDeveloperId()));
+        }
+
+        String targetTitle = request.getProjectTitle() != null
+                ? request.getProjectTitle()
+                : project.getProjectTitle();
+        validateUniqueTitleForUpdate(project, targetTitle, targetOwner.getId());
+
+        if (request.getProjectTitle() != null) {
+            project.setProjectTitle(request.getProjectTitle());
+        }
+        if (request.getProjectDescription() != null) {
+            project.setProjectDescription(request.getProjectDescription());
+        }
+        project.setProjectOwner(targetOwner);
+        if (request.getGitHubUrl() != null) {
+            project.setGitHubUrl(request.getGitHubUrl());
+        }
+        if (request.getTechStack() != null) {
+            project.setTechStack(skillResolver.resolveSkills(request.getTechStack()));
+        }
+
+        Project saved = projectRepository.save(project);
+        return ProjectResponse.from(saved);
+    }
+
+    private void validateUniqueTitleForUpdate(Project existing, String newTitle, Long newOwnerId) {
+        boolean titleChanged = newTitle != null && !newTitle.equalsIgnoreCase(existing.getProjectTitle());
+        boolean ownerChanged = !newOwnerId.equals(existing.getProjectOwner().getId());
+        if ((titleChanged || ownerChanged)
+                && projectRepository.existsByProjectTitleIgnoreCaseAndProjectOwnerId(newTitle, newOwnerId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Project '" + newTitle + "' already exists for this owner");
+        }
     }
 }
