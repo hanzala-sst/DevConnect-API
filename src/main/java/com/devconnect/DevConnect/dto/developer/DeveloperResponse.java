@@ -1,12 +1,7 @@
 package com.devconnect.DevConnect.dto.developer;
 
-import com.devconnect.DevConnect.model.Developer;
-import com.devconnect.DevConnect.model.Project;
-import com.devconnect.DevConnect.model.Skill;
-
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * Response DTO for Developer data returned by the API.
@@ -31,40 +26,35 @@ public class DeveloperResponse {
 
     public DeveloperResponse() {}
 
-    public static DeveloperResponse from(Developer developer) {
-        DeveloperResponse response = new DeveloperResponse();
-        response.id = developer.getId();
-        response.name = developer.getName();
-        response.phoneNumber = developer.getPhoneNumber();
-        response.email = developer.getEmail();
-        response.bio = developer.getBio();
-        response.city = developer.getCity();
-        response.githubUrl = developer.getGithubInURL();
-        response.linkedInUrl = developer.getLinkedInURL();
-        response.yearsOfExperience = developer.getYearsOfExperience();
-
-        response.skills = developer.getSkills() != null
-                ? developer.getSkills().stream()
-                    .map(Skill::getName)
-                    .collect(Collectors.toList())
-                : List.of();
-
-        response.ownedProjectIds = developer.getOwnedProjects() != null
-                ? developer.getOwnedProjects().stream()
-                    .map(Project::getProjectId)
-                    .collect(Collectors.toList())
-                : List.of();
-
-        response.joinedProjectIds = developer.getJoinedProjects() != null
-                ? developer.getJoinedProjects().stream()
-                    .map(pm -> pm.getProject().getProjectId())
-                    .distinct()
-                    .collect(Collectors.toList())
-                : List.of();
-
-        response.createdAt = developer.getCreatedAt();
-        response.updatedAt = developer.getUpdatedAt();
-        return response;
+    public DeveloperResponse(
+            Long id,
+            String name,
+            String phoneNumber,
+            String email,
+            String bio,
+            String city,
+            String githubUrl,
+            String linkedInUrl,
+            Double yearsOfExperience,
+            List<String> skills,
+            List<Long> ownedProjectIds,
+            List<Long> joinedProjectIds,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+        this.id = id;
+        this.name = name;
+        this.phoneNumber = phoneNumber;
+        this.email = email;
+        this.bio = bio;
+        this.city = city;
+        this.githubUrl = githubUrl;
+        this.linkedInUrl = linkedInUrl;
+        this.yearsOfExperience = yearsOfExperience;
+        this.skills = skills;
+        this.ownedProjectIds = ownedProjectIds;
+        this.joinedProjectIds = joinedProjectIds;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
     }
 
     public Long getId() {

@@ -4,6 +4,7 @@ import com.devconnect.DevConnect.dto.project.CreateProjectRequest;
 import com.devconnect.DevConnect.dto.project.PatchProjectRequest;
 import com.devconnect.DevConnect.dto.project.ProjectResponse;
 import com.devconnect.DevConnect.dto.project.ReplaceProjectRequest;
+import com.devconnect.DevConnect.mapper.ProjectMapper;
 import com.devconnect.DevConnect.model.Developer;
 import com.devconnect.DevConnect.model.Project;
 import com.devconnect.DevConnect.model.ProjectMember;
@@ -29,35 +30,38 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectRepository projectRepository;
     private final DeveloperRepository developerRepository;
     private final SkillResolver skillResolver;
+    private final ProjectMapper projectMapper;
 
     public ProjectServiceImpl(
             ProjectRepository projectRepository,
             DeveloperRepository developerRepository,
-            SkillResolver skillResolver) {
+            SkillResolver skillResolver,
+            ProjectMapper projectMapper) {
         this.projectRepository = projectRepository;
         this.developerRepository = developerRepository;
         this.skillResolver = skillResolver;
+        this.projectMapper = projectMapper;
     }
 
     @Override
     public List<ProjectResponse> getAllProjects() {
         return projectRepository.findAll()
                 .stream()
-                .map(ProjectResponse::from)
+                .map(projectMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
     public Optional<ProjectResponse> getProjectById(Long projectId) {
         return projectRepository.findById(projectId)
-                .map(ProjectResponse::from);
+                .map(projectMapper::toResponse);
     }
 
     @Override
     public List<ProjectResponse> getProjectBySkill(String skill) {
         return projectRepository.findBySkill(skill)
                 .stream()
-                .map(ProjectResponse::from)
+                .map(projectMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
@@ -69,7 +73,7 @@ public class ProjectServiceImpl implements ProjectService {
         }
         return projectRepository.findByDeveloperId(developerId)
                 .stream()
-                .map(ProjectResponse::from)
+                .map(projectMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
@@ -122,7 +126,7 @@ public class ProjectServiceImpl implements ProjectService {
         }
 
         Project saved = projectRepository.save(project);
-        return ProjectResponse.from(saved);
+        return projectMapper.toResponse(saved);
     }
 
     @Override
@@ -151,7 +155,7 @@ public class ProjectServiceImpl implements ProjectService {
         project.setTechStack(skillResolver.resolveSkills(request.getTechStack()));
 
         Project saved = projectRepository.save(project);
-        return ProjectResponse.from(saved);
+        return projectMapper.toResponse(saved);
     }
 
     @Override
@@ -191,7 +195,7 @@ public class ProjectServiceImpl implements ProjectService {
         }
 
         Project saved = projectRepository.save(project);
-        return ProjectResponse.from(saved);
+        return projectMapper.toResponse(saved);
     }
 
     private void syncOwnerMembership(Project project, Developer oldOwner, Developer newOwner) {

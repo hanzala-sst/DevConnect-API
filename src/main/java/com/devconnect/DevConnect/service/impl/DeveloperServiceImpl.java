@@ -4,6 +4,7 @@ import com.devconnect.DevConnect.dto.developer.CreateDeveloperRequest;
 import com.devconnect.DevConnect.dto.developer.DeveloperResponse;
 import com.devconnect.DevConnect.dto.developer.PatchDeveloperRequest;
 import com.devconnect.DevConnect.dto.developer.ReplaceDeveloperRequest;
+import com.devconnect.DevConnect.mapper.DeveloperMapper;
 import com.devconnect.DevConnect.model.Developer;
 import com.devconnect.DevConnect.repository.DeveloperRepository;
 import com.devconnect.DevConnect.service.DeveloperService;
@@ -22,31 +23,36 @@ public class DeveloperServiceImpl implements DeveloperService {
 
     private final DeveloperRepository developerRepository;
     private final SkillResolver skillResolver;
+    private final DeveloperMapper developerMapper;
 
-    public DeveloperServiceImpl(DeveloperRepository developerRepository, SkillResolver skillResolver) {
+    public DeveloperServiceImpl(
+            DeveloperRepository developerRepository,
+            SkillResolver skillResolver,
+            DeveloperMapper developerMapper) {
         this.developerRepository = developerRepository;
         this.skillResolver = skillResolver;
+        this.developerMapper = developerMapper;
     }
 
     @Override
     public List<DeveloperResponse> getAllDevelopers() {
         return developerRepository.findAll()
                 .stream()
-                .map(DeveloperResponse::from)
+                .map(developerMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Override
     public Optional<DeveloperResponse> getDeveloperById(Long id) {
         return developerRepository.findById(id)
-                .map(DeveloperResponse::from);
+                .map(developerMapper::toResponse);
     }
 
     @Override
     public List<DeveloperResponse> getDeveloperBySkill(String skill) {
         return developerRepository.getDeveloperBySkill(skill)
                 .stream()
-                .map(DeveloperResponse::from)
+                .map(developerMapper::toResponse)
                 .collect(Collectors.toList());
     }
 
@@ -74,7 +80,7 @@ public class DeveloperServiceImpl implements DeveloperService {
         developer.setSkills(skillResolver.resolveSkills(request.getSkills()));
 
         Developer saved = developerRepository.save(developer);
-        return DeveloperResponse.from(saved);
+        return developerMapper.toResponse(saved);
     }
 
     @Override
@@ -97,7 +103,7 @@ public class DeveloperServiceImpl implements DeveloperService {
         developer.setSkills(skillResolver.resolveSkills(request.getSkills()));
 
         Developer saved = developerRepository.save(developer);
-        return DeveloperResponse.from(saved);
+        return developerMapper.toResponse(saved);
     }
 
     @Override
@@ -138,7 +144,7 @@ public class DeveloperServiceImpl implements DeveloperService {
         }
 
         Developer saved = developerRepository.save(developer);
-        return DeveloperResponse.from(saved);
+        return developerMapper.toResponse(saved);
     }
 
     private void validateUniqueFieldsForUpdate(Developer existing, String newEmail, String newPhoneNumber) {
