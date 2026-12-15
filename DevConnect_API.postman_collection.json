@@ -27,6 +27,18 @@
           }
         },
         {
+          "name": "Create Developer - Duplicate Email (409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/developers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"phoneNumber\": \"9999999999\",\n  \"email\": \"riya@example.com\",\n  \"bio\": \"Duplicate email check\",\n  \"city\": \"Delhi\",\n  \"yearsOfExperience\": 1.0,\n  \"skills\": [\"Java\"]\n}"
+            }
+          }
+        },
+        {
           "name": "List All Developers",
           "request": {
             "method": "GET",
@@ -72,10 +84,41 @@
           }
         },
         {
-          "name": "Search Developers by Skill",
+          "name": "Search Developers by Skill (Matching)",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/developers/search?skill=java"
+          }
+        },
+        {
+          "name": "Search Developers by Skill (Non-Matching)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/developers/search?skill=cobol"
+          }
+        },
+        {
+          "name": "Replace Unknown Developer (PUT 404)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/developers/999999",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nobody\",\n  \"phoneNumber\": \"9000000000\",\n  \"email\": \"nobody@example.com\",\n  \"bio\": \"Unknown ID check\",\n  \"city\": \"Pune\",\n  \"yearsOfExperience\": 1.0,\n  \"skills\": [\"Java\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "Partial Update Unknown Developer (PATCH 404)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/developers/999999",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"city\": \"Mumbai\"\n}"
+            }
           }
         }
       ]
@@ -141,10 +184,41 @@
           }
         },
         {
-          "name": "Search Projects by Skill",
+          "name": "Search Projects by Skill (Matching)",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/projects/search?skill=docker"
+          }
+        },
+        {
+          "name": "Search Projects by Skill (Non-Matching)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/projects/search?skill=cobol"
+          }
+        },
+        {
+          "name": "Replace Unknown Project (PUT 404)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/projects/999999",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectTitle\": \"Unknown Project\",\n  \"projectDescription\": \"Unknown ID check\",\n  \"ownerDeveloperId\": 1,\n  \"techStack\": [\"Java\"]\n}"
+            }
+          }
+        },
+        {
+          "name": "Partial Update Unknown Project (PATCH 404)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/projects/999999",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"gitHubUrl\": \"https://github.com/example/unknown\"\n}"
+            }
           }
         },
         {
