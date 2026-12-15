@@ -76,6 +76,9 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
+        if (request.getOwnerDeveloperId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerDeveloperId is required");
+        }
         Developer owner = developerRepository.findById(request.getOwnerDeveloperId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Owner developer not found with id: " + request.getOwnerDeveloperId()));
@@ -129,19 +132,21 @@ public class ProjectServiceImpl implements ProjectService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Project not found with id: " + projectId));
 
-        Developer owner = project.getProjectOwner();
+        Developer oldOwner = project.getProjectOwner();
+        Developer newOwner = oldOwner;
         if (request.getOwnerDeveloperId() != null
-                && !request.getOwnerDeveloperId().equals(owner.getId())) {
-            owner = developerRepository.findById(request.getOwnerDeveloperId())
+                && !request.getOwnerDeveloperId().equals(oldOwner.getId())) {
+            newOwner = developerRepository.findById(request.getOwnerDeveloperId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                             "Owner developer not found with id: " + request.getOwnerDeveloperId()));
         }
 
-        validateUniqueTitleForUpdate(project, request.getProjectTitle(), owner.getId());
+        validateUniqueTitleForUpdate(project, request.getProjectTitle(), newOwner.getId());
 
         project.setProjectTitle(request.getProjectTitle());
         project.setProjectDescription(request.getProjectDescription());
-        project.setProjectOwner(owner);
+        project.setProjectOwner(newOwner);
+        syncOwnerMembership(project, oldOwner, newOwner);
         project.setGitHubUrl(request.getGitHubUrl());
         project.setTechStack(skillResolver.resolveSkills(request.getTechStack()));
 
@@ -156,9 +161,10 @@ public class ProjectServiceImpl implements ProjectService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Project not found with id: " + projectId));
 
-        Developer targetOwner = project.getProjectOwner();
+        Developer oldOwner = project.getProjectOwner();
+        Developer targetOwner = oldOwner;
         if (request.getOwnerDeveloperId() != null
-                && !request.getOwnerDeveloperId().equals(targetOwner.getId())) {
+                && !request.getOwnerDeveloperId().equals(oldOwner.getId())) {
             targetOwner = developerRepository.findById(request.getOwnerDeveloperId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                             "Owner developer not found with id: " + request.getOwnerDeveloperId()));
@@ -176,6 +182,7 @@ public class ProjectServiceImpl implements ProjectService {
             project.setProjectDescription(request.getProjectDescription());
         }
         project.setProjectOwner(targetOwner);
+        syncOwnerMembership(project, oldOwner, targetOwner);
         if (request.getGitHubUrl() != null) {
             project.setGitHubUrl(request.getGitHubUrl());
         }
@@ -185,6 +192,30 @@ public class ProjectServiceImpl implements ProjectService {
 
         Project saved = projectRepository.save(project);
         return ProjectResponse.from(saved);
+    }
+
+    private void syncOwnerMembership(Project project, Developer oldOwner, Developer newOwner) {
+        if (oldOwner.getId().equals(newOwner.getId())) {
+            return;
+        }
+        ProjectMember newOwnerMember = null;
+        for (ProjectMember member : project.getMembers()) {
+            Long memberId = member.getDeveloper().getId();
+            if (memberId.equals(oldOwner.getId())) {
+                member.setRole(ProjectMemberRole.MEMBER);
+            } else if (memberId.equals(newOwner.getId())) {
+                newOwnerMember = member;
+            }
+        }
+        if (newOwnerMember != null) {
+            newOwnerMember.setRole(ProjectMemberRole.ADMIN);
+        } else {
+            ProjectMember added = new ProjectMember();
+            added.setProject(project);
+            added.setDeveloper(newOwner);
+            added.setRole(ProjectMemberRole.ADMIN);
+            project.getMembers().add(added);
+        }
     }
 
     private void validateUniqueTitleForUpdate(Project existing, String newTitle, Long newOwnerId) {
